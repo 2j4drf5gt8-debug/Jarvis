@@ -409,7 +409,7 @@ function viewKoerper(){
   const d=getDay(cur);
   const pts=sorted().filter(x=>x.weight).map(x=>({date:x.date,v:x.weight}));
   const avg=pts.map((p,i)=>{ const from=shift(p.date,-6); const w=pts.filter(q=>q.date>=from&&q.date<=p.date); return {date:p.date,v:w.reduce((a,q)=>a+q.v,0)/w.length}; });
-  const MEAS=[["waist","Taille"],["biceps","Bizeps"],["shoulders","Schultern"],["chest","Brust"]];
+  const MEAS=[["waist","Taille"],["biceps","Bizeps"],["shoulders","Schultern"],["chest","Brust"],["forearms","Unterarme"]];
   const mval=(x,k)=>k==="waist"?x.waist:x.measures?.[k];
   if(!MEAS.some(m=>m[0]===selMeas)) selMeas="biceps";
   const mpts=sorted().filter(x=>mval(x,selMeas)).map(x=>({date:x.date,v:mval(x,selMeas)}));
@@ -430,7 +430,7 @@ function viewKoerper(){
   <section class="card">
     <div class="row between"><h2>Maße</h2><span class="hint">${cur===TODAY()?"heute":dLabel(cur)} · cm</span></div>
     <div class="grid4">${MEAS.map(([k,l])=>`<div><label class="lbl" for="m-${k}">${l}</label><input class="field num" id="m-${k}" data-meas="${k}" type="number" step="0.5" inputmode="decimal" placeholder="–" value="${(k==="waist"?d.waist:d.measures?.[k])??""}"></div>`).join("")}</div>
-    <p class="hint">Bizeps angespannt an der dicksten Stelle, Schultern über die breiteste Stelle, Taille auf Nabelhöhe. Alle 1–2 Wochen messen, morgens.</p>
+    <p class="hint">Bizeps angespannt an der dicksten Stelle, Schultern über die breiteste Stelle, Taille auf Nabelhöhe, Unterarm entspannt an der dicksten Stelle (immer derselbe Arm). Alle 1–2 Wochen messen, morgens.</p>
     ${mrows.length?`<div class="list">${mrows.join("")}</div>
       <div class="exchips">${MEAS.map(([k,l])=>`<button data-meas-sel="${k}" aria-pressed="${k===selMeas}">${l}</button>`).join("")}</div>
       ${mpts.length>1?`<div style="overflow-x:auto">${lineChart(mpts,{label:`${MEAS.find(m=>m[0]===selMeas)[1]} (cm)`,H:170})}</div>`:`<p class="empty">Für einen Verlauf braucht es mindestens zwei Messungen.</p>`}`:'<p class="empty">Noch keine Maße eingetragen.</p>'}
