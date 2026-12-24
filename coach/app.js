@@ -423,12 +423,42 @@ function morph(a,b){
   B.forEach((n,i)=>{ const o=A[i]; if(!o) a.append(n); else if(o.nodeName!==n.nodeName||(o.id||"")!==(n.id||"")||(o.dataset?.ex||"")!==(n.dataset?.ex||"")) o.replaceWith(n); else morph(o,n); });
   A.slice(B.length).forEach(n=>n.remove());
 }
+/* Tagesverbrauch: Grundumsatz (Mifflin-St. Jeor) × 1,2 für Alltag und Verdauung + Schritte + Krafttraining */
+function dayBurn(d){
+  const b=settings.body||{}, w=sorted().filter(x=>x.weight&&x.date<=d.date).pop()?.weight||sorted().find(x=>x.weight)?.weight;
+  if(!b.height||!b.birth||!w) return null;
+  const age=Math.floor((new Date(d.date)-new Date(b.birth))/31557600000), base=(10*w+6.25*b.height-5*age+5)*1.2;
+  const sets=(d.training?.sets||[]).reduce((a,s)=>a+(s.detail||[]).length,0), rec=+d.training?.minutes||0, min=sets?Math.min(rec||sets*5,sets*6):0; // vergessener Timer zählt nicht endlos
+  const walk=d.steps?d.steps*b.height/100*.415/1000*w*.5:0, lift=min/60*2.5*w;
+  return {base:r(base),walk:r(walk),lift:r(lift),min:r(min),sum:Math.round((base+walk+lift)/10)*10,w};
+}
+function burnRow(d){
+  const b=dayBurn(d); if(!b) return ""; const eat=r(totals(d).kcal), df=eat-b.sum;
+  return `<button class="burnrow" data-act="burn"><span><small>${d.date===TODAY()?"Verbrauch heute, voraussichtlich":"Verbrauch"}</small><b>ca. ${b.sum.toLocaleString("de-DE")} kcal</b><small>${d.steps?`${d.steps.toLocaleString("de-DE")} Schritte`:"Schritte fehlen noch"}${b.lift?", Training":""}</small></span><i>${d.date===TODAY()?(df<0?`${(-df).toLocaleString("de-DE")} offen`:`${df.toLocaleString("de-DE")} drüber`):`${df>0?"+":df<0?"−":""}${Math.abs(df).toLocaleString("de-DE")}`} ›</i></button>`;
+}
+function burnSheet(){
+  const d=getDay(cur), b=dayBurn(d); if(!b) return;
+  openSheet(`<div class="row between"><h2>Tagesverbrauch</h2><button class="x" data-close aria-label="Schließen">×</button></div>
+    <div class="list">${[["Grundumsatz und Alltag",b.base],["Schritte",b.walk],[`Training${b.min?` (${b.min} min)`:""}`,b.lift]].map(x=>`<div class="it"><span>${x[0]}</span><b class="num">${x[1].toLocaleString("de-DE")}</b></div>`).join("")}<div class="it"><b>Zusammen</b><b class="num">ca. ${b.sum.toLocaleString("de-DE")} kcal</b></div></div>
+    <label class="lbl" for="st-in">Schritte an diesem Tag</label><div class="row"><input class="field" id="st-in" type="number" inputmode="numeric" min="0" max="100000" value="${d.steps||""}" placeholder="z. B. 8000"><button class="btn pri" id="st-ok">Speichern</button></div>
+    <p class="hint">Schätzung mit ${de(b.w)} kg. Ein Fehler von 10 bis 15 % ist normal.</p>`, sh=>{
+    sh.addEventListener("click",e=>{ if(e.target.closest("[data-close]")) return closeSheet(); if(e.target.closest("#st-ok")){ const v=Math.round(+$("st-in").value); if(!(v>=0&&v<=100000)) return toast("Bitte eine Zahl bis 100.000"); d.steps=v||null; saveDay(d); closeSheet(); toast("Gespeichert"); } }); });
+}
+/* v42: Szenen aus Leons eigenen Bildern */
+const UNAME={U1:"Upper 1",U2:"Upper 2",Pause:"Pause"};
+const gname=n=>esc(n.replace("Inclune","Incline Curl"));
+function sceneCard(due){
+  const pl=settings.plan?.[due.unit]||[], ns=pl.reduce((a,p)=>a+p.sets,0), url=settings.playlistUrl||settings.soundcloudUrl;
+  return `<section class="scene"><i class="fog2"></i>
+    <div class="sc"><b>${UNAME[due.unit]||esc(due.unit)}</b>${pl.length?`<p>${pl.length} Übungen, ${ns} Sätze</p>`:""}<div class="row">${due.unit!=="Pause"?`<button class="btn go" data-go="training">Starten</button>`:""}${url?`<a class="btn" href="${esc(url)}" ${settings.playlistUrl&&settings.soundcloudUrl?'data-act="music"':""} target="_blank" rel="noopener" aria-label="Gym-Playlist öffnen">${ICON.music}</a>`:""}</div></div></section>`;
+}
 let lastTab=null;
 function render(){
   const dt=new Date(cur+"T12:00:00");
-  $("dtitle").textContent = {heute:cur===TODAY()?"Heute":dt.toLocaleDateString("de-DE",{day:"numeric",month:"long"}),training:"Training",fortschritt:"Fortschritt",koerper:"Körper",notizen:"Notizen"}[tab];
-  $("wday").textContent = cur===TODAY()?dt.toLocaleDateString("de-DE",{weekday:"long"}):dt.toLocaleDateString("de-DE",{weekday:"short",day:"numeric",month:"short"});
+  $("dtitle").textContent = {heute:cur===TODAY()?"Heute":dt.toLocaleDateString("de-DE",{day:"numeric",month:"numeric"}),training:"Training",fortschritt:"Fortschritt",koerper:"Körper",notizen:"Notizen"}[tab];
+  $("wday").textContent = cur===TODAY()?dt.toLocaleDateString("de-DE",{weekday:"long"}):dt.toLocaleDateString("de-DE",{weekday:"long"});
   $("datenav").hidden = !(tab==="heute"||tab==="koerper");
+  document.documentElement.dataset.tab=tab; document.documentElement.toggleAttribute("data-now",cur===TODAY());
   document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===tab));
   const v=$("view"); const y=window.scrollY; const ae=document.activeElement?.id;
   const html=({heute:viewHeute,training:viewTraining,fortschritt:viewFortschritt,koerper:viewKoerper,notizen:viewNotizen})[tab]();
@@ -465,16 +495,7 @@ function viewHeute(){
   const ek={c:t.carbs*4,p:t.protein*4,f:t.fat*9}, es=ek.c+ek.p+ek.f||1;
   const wk=[...Array(7)].map((_,i)=>{const ds=shift(TODAY(),i-6);return{ds,l:new Date(ds+"T12:00:00").toLocaleDateString("de-DE",{weekday:"short"}).slice(0,2),v:totals(days.get(ds)||emptyDay(ds)).kcal,hl:ds===cur};});
   return `
-  ${cur===TODAY()?`<section class="card hero">
-    ${(()=>{ const j=jarvisState(); return ``; })()}
-    <div class="row between"><span class="lbl">Laut Rhythmus heute</span>${due.today&&(getDay(TODAY()).training.sets||[]).length?'<span class="chip" style="color:#fff;border-color:rgba(255,255,255,.35)">läuft</span>':""}</div>
-    <div class="row between" style="align-items:flex-end"><div><b>${due.unit==="Pause"?"Pause":due.unit}</b>
-      <div class="sub">${due.unit==="Pause"?"Erholung. Morgen geht’s weiter.":(()=>{const pl=settings.plan?.[due.unit]||[];const ns=pl.reduce((a,p)=>a+p.sets,0); return pl.length?`${pl.length} ${pl.length===1?"Übung":"Übungen"} · ${ns} ${ns===1?"Satz":"Sätze"}`:"Noch kein Plan angelegt";})()}${due.last&&!due.today?`<br><span class="muted">Zuletzt ${esc(due.last.training.type)} am ${dLabel(due.last.date)}</span>`:""}</div></div>
-      </div>
-    ${(()=>{ const j=jarvisState(); return `<div class="hbub"><span class="lbl">Jarvis</span><p id="jline">${esc(j.line)}</p><a class="chatlink" href="${CHAT_URL}" target="_blank" rel="noopener" data-noprop="1">💬 Reden</a></div>`; })()}
-    <div class="row" style="gap:6px;justify-content:flex-end">${settings.playlistUrl||settings.soundcloudUrl?`<a class="btn" href="${esc(settings.playlistUrl||settings.soundcloudUrl)}" ${settings.playlistUrl&&settings.soundcloudUrl?'data-act="music"':""} target="_blank" rel="noopener" aria-label="Gym-Playlist öffnen" style="background:rgba(0,0,0,.45);border-color:rgba(255,255,255,.18);color:#fff;padding:10px 12px">${ICON.music}</a>`:""}${due.unit!=="Pause"?`<button class="btn go" data-go="training">Starten</button>`:""}</div>
-  </section>`:""}
-  ${weighCard()||pushCard()||weekTeaser()||yearTeaser()}
+  ${cur===TODAY()?sceneCard(due):""}
   <section class="card">
     <div class="nutri">
       <div class="ring">${pt?`<svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" fill="none" stroke="var(--line)" stroke-width="11"/><circle cx="60" cy="60" r="50" fill="none" stroke="var(--accent)" stroke-width="11" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-pct)}" class="ringv"/></svg>`:""}
@@ -482,6 +503,7 @@ function viewHeute(){
       <div class="nside"><div><span class="lbl">Eiweiß</span><b>${pt?(r(t.protein)>=pt?"Geschafft":`Noch ${pt-r(t.protein)} g`):`${r(t.protein)} g`}</b></div>
         <div><span class="lbl">Kalorien</span><b>${r(t.kcal).toLocaleString("de-DE")}</b></div></div>
     </div>
+    ${burnRow(d)}
     ${cur===TODAY()&&pt&&pt-t.protein>5&&proteinPicks(pt-t.protein).length?`<button class="btn block" data-act="lotse">Was schließt die Lücke?</button>`:""}
     <details class="vitbox more"><summary class="row between"><span>Details</span><span class="chev">▾</span></summary>
       <div class="macros3" style="margin:14px 0"><div><span class="lbl">Kohlenhydrate</span><b>${r(t.carbs)} g</b></div><div><span class="lbl">Fett</span><b>${r(t.fat)} g</b></div><div><span class="lbl">Ballaststoffe</span><b>${de(t.fiber,0)}${+settings.fiberTarget?` / ${+settings.fiberTarget}`:""} g</b></div></div>
@@ -494,6 +516,7 @@ function viewHeute(){
       :`<p class="empty">Noch nichts eingetragen. Schreib Claude, was du gegessen hast, oder scanne einen Barcode.</p>`}</div>
   </section>
 
+  ${weighCard()||pushCard()||weekTeaser()||yearTeaser()}
   <section class="card" style="padding:12px 14px">
     <div class="row between wrapf"><h2>Supplements</h2><div class="pills">${settings.supplements.map(s=>`<button class="pill ${d.supps[s]?"on":""}" data-supp="${esc(s)}"><span class="ckd">${d.supps[s]?ICON.check:""}</span>${esc(s)}</button>`).join("")||'<span class="hint">Keine angelegt (Einstellungen)</span>'}</div></div>
   </section>
@@ -508,27 +531,21 @@ function viewTraining(){
   const items=[...plan,...extra];
   const doneSets=today.training.sets.reduce((a,s)=>a+(s.detail||[]).length,0), planSets=items.reduce((a,p)=>a+p.sets,0);
   return `
-  ${(()=>{ const st=sessionState(); const tdy=getDay(TODAY()), hasSets=(tdy.training.sets||[]).some(x=>(x.detail||[]).length), done=(tdy.training.sessions||[]).length;
-    if(!st) return `<section class="card sessbar idle"><div><div class="lbl">Workout-Timer</div><b class="sess-time num" style="color:var(--fg2)">0:00</b>${done?`<div class="hint">Heute schon ${tdy.training.minutes||0} min trainiert</div>`:""}${hasSets?`<button class="linkbtn" data-act="reset-day" id="reset-day">Training zurücksetzen</button>`:""}</div><button class="btn pri" data-act="sess-start">▶ Start</button></section>`;
-    return `<section class="card sessbar live ${st.paused?"paused":""}"><div><div class="lbl"><span class="dotlive"></span>${st.paused?"Pausiert":"Training läuft"}</div><b class="sess-time num">${fmtDur(elapsed(st))}</b></div>
-      <div class="row" style="gap:6px"><button class="btn" data-act="sess-pause" aria-label="${st.paused?"Weiter":"Stopp"}">${st.paused?"▶ Weiter":"❚❚ Stopp"}</button><button class="btn" data-act="sess-end" id="sess-end">■ Beenden</button></div></section>`; })()}
-  <section class="card">
-    <div class="row between wrapf"><div class="row" style="gap:8px"><div class="unitsw" role="group" aria-label="Einheit">${["U1","U2"].map(u=>`<button data-unit="${u}" aria-pressed="${u===unit}">${u}</button>`).join("")}</div>${settings.playlistUrl?`<a class="btn sm" href="${esc(settings.playlistUrl)}" target="_blank" rel="noopener">${ICON.music}Spotify</a>`:""}${settings.soundcloudUrl?`<a class="btn sm" href="${esc(settings.soundcloudUrl)}" target="_blank" rel="noopener">${ICON.music}SoundCloud</a>`:""}</div>
-      <span class="chip ${doneSets>=planSets&&planSets?"good":"acc"}">${doneSets}/${planSets} Sätze</span></div>
-    <div class="prog" aria-hidden="true"><i style="width:${planSets?Math.min(100,doneSets/planSets*100):0}%"></i></div>
-    ${due.unit==="Pause"&&!due.today?`<p class="hint">Heute ist eigentlich Pause.</p>`:""}
-  </section>
-  ${(()=>{ const isDone=p=>(today.training.sets.find(s=>s.name===p.name)?.detail||[]).length>=p.sets, act=items.find(p=>p.name===openEx)||items.find(p=>!isDone(p)); return items.map((p,i)=>p===act?exCard(p,i,today):exLine(p,i,today)).join(""); })()}
+  ${(()=>{ const isDone=p=>(today.training.sets.find(s=>s.name===p.name)?.detail||[]).length>=p.sets, act=items.find(p=>p.name===openEx)||items.find(p=>!isDone(p))||items[items.length-1];
+    const st=sessionState(), hasSets=today.training.sets.some(x=>(x.detail||[]).length);
+    const ai=items.indexOf(act), pv=items[ai-1], nx=items[ai+1];
+    return `<section class="emb ${st?(st.paused?"live paused":"live"):""}"><div class="emt"><b class="sess-time num">${st?fmtDur(elapsed(st)):"0:00"}</b>
+      ${st?`<div class="row"><button class="btn" data-act="sess-pause">${st.paused?"Weiter":"Pause"}</button><button class="btn" data-act="sess-end" id="sess-end">Beenden</button></div>`:`<button class="btn pri" data-act="sess-start">Training starten</button>`}</div></section>
+    <section class="ubar"><div class="row between"><div class="unitsw" role="group" aria-label="Einheit">${["U1","U2"].map(u=>`<button data-unit="${u}" aria-pressed="${u===unit}">${UNAME[u]}</button>`).join("")}</div><span>${doneSets} von ${planSets} Sätzen</span></div>
+      <div class="exseg">${items.map((p,i)=>`<button data-exgo="${esc(p.name)}" class="${isDone(p)?"d":""}" aria-current="${i===ai}" aria-label="Übung ${i+1}: ${gname(p.name)}"></button>`).join("")}</div>${due.unit==="Pause"&&!due.today?`<p class="hint">Heute ist eigentlich Pause.</p>`:""}${hasSets&&!st?`<button class="linkbtn" data-act="reset-day" id="reset-day">Training zurücksetzen</button>`:""}</section>
+    ${act?`${exCard(act,ai,today)}
+    <div class="exnav"><button class="btn" ${pv?`data-exgo="${esc(pv.name)}"`:"disabled"}>‹ Zurück</button><span>${ai+1} von ${items.length}</span>${nx?`<button class="btn ${isDone(act)?"pri":""}" data-exgo="${esc(nx.name)}">Weiter ›</button>`:st?`<button class="btn ${isDone(act)?"pri":""}" data-act="sess-end">Beenden</button>`:`<button class="btn" disabled>Weiter ›</button>`}</div>`:""}`; })()}
   <section class="card">
     <h3>Übung hinzufügen</h3>
     <form class="row" data-form="free"><input class="field" id="free-name" placeholder="Name der Übung" required><button class="btn" type="submit">${ICON.plus}</button></form>
   </section>`;
 }
 let openEx=null;
-function exLine(p,idx,today){
-  const L=today.training.sets.find(s=>s.name===p.name)?.detail||[], done=L.length>=p.sets;
-  return `<button class="card exline ${done?"done":""}" data-ex="${esc(p.name)}" data-openex="${esc(p.name)}"><span>${esc(p.name)}</span><b class="num">${L.length?L.map(x=>x.kg?`${fmtKg(x.kg)}×${x.reps}`:x.reps).join("  "):`${p.sets} × ${p.reps[0]}–${p.reps[1]}`}</b></button>`;
-}
 function exCard(p,idx,today){
   const h=history(p.name).filter(x=>x.date<TODAY()), last=h[h.length-1], pl=p.free?null:plateau(p,h), sg=pl||suggestion(p,last);
   const logged=today.training.sets.find(s=>s.name===p.name)?.detail||[];
@@ -549,11 +566,11 @@ function exCard(p,idx,today){
       else if(prev){ const dk=(L.kg||0)-(prev.kg||0), dr=L.reps-prev.reps;
         if(dk>0||(dk===0&&dr>0)){cls="up"; txt=dk>0?`+${de(dk)} kg`:`+${dr} Wdh`;} else if(dk<0||dr<0){cls="down"; txt=dk<0?`${de(dk)} kg`:`${dr} Wdh`;} }
       else { cls="eq"; txt=""; }
-      if(txt) rows+=`<div></div><div class="delta ${cls}">${txt}${cls!=="pr"&&prev?" vs. letztes Mal":""}</div>`;
+      if(txt) rows+=`<div></div><div class="delta ${cls}">${txt}${(cls==="up"||cls==="down")&&prev?" vs. letztes Mal":""}</div>`;
     }
   }
   return `<article class="card ex ${logged.length>=p.sets?"done":""}" data-ex="${esc(p.name)}" data-idx="${idx}">
-    <div class="head"><div><div class="name">${esc(p.name)}</div><div class="target">${esc(sg.text)}</div></div>
+    <div class="head"><div><div class="name">${gname(p.name)}</div><div class="target">${esc(sg.text)}</div></div>
       <div class="row" style="gap:4px;flex-direction:column;align-items:flex-end">${pl?`<span class="chip warn">Plateau · ${pl.n}</span>`:""}${sg.up?'<span class="chip good">steigern</span>':""}${p.isNew?'<span class="chip acc">neu</span>':""}<span class="chip">${p.sets} × ${p.reps[0]}–${p.reps[1]}</span></div></div>
     ${p.note?`<p class="hint">${esc(p.note)}</p>`:""}
     <div class="sets"><div class="h">#</div><div class="h">Zuletzt</div><div class="h" style="text-align:center">kg</div><div class="h" style="text-align:center">Wdh</div><div></div>${rows}</div>
@@ -1425,7 +1442,7 @@ $("timerplus").onclick=()=>runTimer(Math.max(tEnd,Date.now())+30000);
 { const e=+LS.get("jv-rest"); if(e&&e>Date.now()&&e<Date.now()+36e5) runTimer(e); }
 
 /* ---------------- events ---------------- */
-document.querySelector("nav.tabs").onclick=e=>{ const b=e.target.closest("[data-tab]"); if(b){ tab=b.dataset.tab; if(tab!=="heute"&&tab!=="koerper") cur=TODAY(); if(tab!=="notizen") noteQ=""; if(Math.random()<.25) setTimeout(()=>flyby(false),400); render(); window.scrollTo(0,0); try{localStorage.setItem("jv-tab",tab);}catch(e){} } };
+document.querySelector("nav.tabs").onclick=e=>{ const b=e.target.closest("[data-tab]"); if(b){ tab=b.dataset.tab; if(tab!=="heute"&&tab!=="koerper") cur=TODAY(); if(tab!=="notizen") noteQ=""; render(); window.scrollTo(0,0); try{localStorage.setItem("jv-tab",tab);}catch(e){} } };
 $("prev").onclick=()=>{cur=shift(cur,-1);render();};
 $("next").onclick=()=>{cur=shift(cur,1);render();};
 $("today").onclick=()=>{cur=TODAY();render();};
@@ -1438,6 +1455,7 @@ $("view").addEventListener("click",e=>{
     <a class="btn pri block" href="${esc(settings.playlistUrl)}" target="_blank" rel="noopener">${ICON.music}Spotify-Playlist</a>
     <a class="btn block" href="${esc(settings.soundcloudUrl)}" target="_blank" rel="noopener">${ICON.music}SoundCloud</a>`, sh=>sh.addEventListener("click",ev=>{ if(ev.target.closest("[data-close]")||ev.target.closest("a")) closeSheet(); })); }
   if(t.closest("[data-act=yr-open]")) return yearShow();
+  if(t.closest("[data-act=burn]")) return burnSheet();
   if(t.closest("[data-act=wk-open]")){ LS.set("jv-wkseen",monday(TODAY())); weekOff=0; tab="fortschritt"; render(); $("weekcard")?.scrollIntoView({block:"start"}); return; }
   const wn=t.closest("[data-week]"); if(wn){ weekOff+=+wn.dataset.week; render(); return; }
   if(t.closest("[data-act=goal-set]")) return settingsSheet();
@@ -1446,7 +1464,7 @@ $("view").addEventListener("click",e=>{
   if(t.closest("[data-act=push-skip]")){ LS.set("jv-pushskip",shift(TODAY(),14)); render(); return; }
   if(t.closest("[data-act=push-on]")){ enablePush($("pushmsg")).then(ok=>{ if(ok) render(); }); return; }
   if(t.closest("[data-act=lotse]")) return lotseSheet();
-  const xl=t.closest("[data-openex]"); if(xl){ openEx=xl.dataset.openex; render(); return; }
+  const xl=t.closest("[data-exgo]"); if(xl){ openEx=xl.dataset.exgo; render(); const c=document.querySelector("#view .ubar"); if(c&&c.getBoundingClientRect().top<0) c.scrollIntoView({block:"start"}); return; }
   if(t.closest("[data-act=addfood]")) return foodSheet("suche");
   if(t.closest("[data-act=photofood]")) return foodSheet("foto");
   const q=t.closest("[data-quick]"); if(q){
@@ -1469,7 +1487,7 @@ $("view").addEventListener("click",e=>{
     if(tr.pausedAt){ tr.pausedMs=(tr.pausedMs||0)+(Date.now()-tr.pausedAt); tr.pausedAt=null; } else tr.pausedAt=Date.now(); saveDay(d); return; }
   const rd=t.closest("[data-act=reset-day]"); if(rd){ if(!rd.dataset.armed){ rd.dataset.armed="1"; rd.textContent="Alle heutigen Sätze löschen? Nochmal tippen"; rd.classList.add("warn"); setTimeout(()=>{ if(document.body.contains(rd)){ delete rd.dataset.armed; rd.textContent="Training zurücksetzen"; rd.classList.remove("warn"); } },3500); return; }
     const d=getDay(TODAY()); d.training={type:"",sets:[]}; Object.keys(extraRows).forEach(k=>delete extraRows[k]); unitManual=false; saveDay(d); toast("Training zurückgesetzt"); return; }
-  const se=t.closest("[data-act=sess-end]"); if(se){ if(!se.dataset.armed){ se.dataset.armed="1"; se.textContent="Sicher?"; se.classList.add("pri"); setTimeout(()=>{ if(document.body.contains(se)){ delete se.dataset.armed; se.textContent="■ Beenden"; se.classList.remove("pri"); } },3000); return; } endSession(); return; }
+  const se=t.closest("[data-act=sess-end]"); if(se){ if(!se.dataset.armed){ se.dataset.armed="1"; se.textContent="Sicher?"; se.classList.add("pri"); setTimeout(()=>{ if(document.body.contains(se)){ delete se.dataset.armed; se.textContent="Beenden"; se.classList.remove("pri"); } },3000); return; } endSession(); return; }
   const ms=t.closest("[data-meas-sel]"); if(ms){ selMeas=ms.dataset.measSel; render(); return; }
   if(t.closest("[data-act=nq-save]")){ const v=$("nq-text").value; if(!v.trim()) return; const lines=v.trim().split("\n"); const n={id:nid(),title:lines.length>1?lines[0].slice(0,80):"",text:lines.length>1?lines.slice(1).join("\n"):v.trim(),color:"",pinned:false,created:Date.now()}; if(noteFolder&&noteFolder!=="_none") n.folder=noteFolder; saveNote(n); render(); toast("Notiz gespeichert"); return; }
   const nfo=t.closest("[data-nfold]"); if(nfo){ noteFolder=nfo.dataset.nfold; noteQ=""; render(); window.scrollTo(0,0); return; }
@@ -1485,7 +1503,7 @@ $("view").addEventListener("click",e=>{
 });
 $("view").addEventListener("submit",e=>{
   if(e.target.dataset.form==="free"){ e.preventDefault(); const n=$("free-name").value.trim(); if(!n) return; const d=getDay(TODAY()); if(!d.training.type) d.training.type=unit;
-    if(!d.training.sets.find(x=>x.name===n)) d.training.sets.push({name:n,sets:"",kg:null,detail:[]}); saveDay(d); }
+    if(!d.training.sets.find(x=>x.name===n)) d.training.sets.push({name:n,sets:"",kg:null,detail:[]}); openEx=n; $("free-name").value=""; $("free-name").blur(); saveDay(d); }
 });
 $("view").addEventListener("input",e=>{ if(e.target.tagName==="INPUT") e.target.dataset.dirty="1";
   if(e.target.id==="note-q"){ noteQ=e.target.value; const pos=e.target.selectionStart; render(); const q=$("note-q"); if(q){ q.focus(); q.setSelectionRange(pos,pos);} } });
@@ -1510,7 +1528,7 @@ function logSet(key){
     else if(prev && better({kg,reps},prev)){ const dk=(kg||0)-(prev.kg||0); celebrate("up", dk>0?`+${de(dk)} kg`:`+${reps-prev.reps} Wdh`, `${short} · vs. letztes Mal`); }
     startTimer();
   }
-  { const pp=(settings.plan?.[unit]||[]).find(x=>x.name===name); openEx=s.detail.length>=(pp?.sets||99)+(extraRows[name]||0)?null:name; }
+  openEx=name;
   if(!s.detail.length) d.training.sets=d.training.sets.filter(x=>x!==s); else { s.sets=s.detail.map(x=>x.reps).join(" · "); s.kg=Math.max(0,...s.detail.map(x=>x.kg||0))||null; }
   saveDay(d);
 }
