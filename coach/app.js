@@ -449,8 +449,8 @@ const UNAME={U1:"Upper 1",U2:"Upper 2",Pause:"Pause"};
 const gname=n=>esc(n.replace("Inclune","Incline Curl"));
 function sceneCard(due){
   const pl=settings.plan?.[due.unit]||[], ns=pl.reduce((a,p)=>a+p.sets,0), url=settings.playlistUrl||settings.soundcloudUrl;
-  return `<section class="scene"><i class="fog2"></i>
-    <div class="sc"><b>${UNAME[due.unit]||esc(due.unit)}</b>${pl.length?`<p>${pl.length} Übungen, ${ns} Sätze</p>`:""}<div class="row">${due.unit!=="Pause"?`<button class="btn go" data-go="training">Starten</button>`:""}${url?`<a class="btn" href="${esc(url)}" ${settings.playlistUrl&&settings.soundcloudUrl?'data-act="music"':""} target="_blank" rel="noopener" aria-label="Gym-Playlist öffnen">${ICON.music}</a>`:""}</div></div></section>`;
+  return `<section class="scene"><div><b>${UNAME[due.unit]||esc(due.unit)}</b><p>${due.unit==="Pause"?"Morgen geht es weiter":pl.length?`${pl.length} Übungen, ${ns} Sätze`:"Noch kein Plan angelegt"}</p></div>
+    ${url?`<a class="btn" href="${esc(url)}" ${settings.playlistUrl&&settings.soundcloudUrl?'data-act="music"':""} target="_blank" rel="noopener" aria-label="Gym-Playlist öffnen">${ICON.music}</a>`:""}${due.unit!=="Pause"?`<button class="btn go" data-go="training">Starten</button>`:""}</section>`;
 }
 let lastTab=null;
 function render(){
@@ -511,7 +511,7 @@ function viewHeute(){
   </section>
   <section class="card">
     <div class="row between"><h2>Essen</h2><div class="row" style="gap:6px"><button class="btn sm" data-act="addfood">${ICON.plus}</button>${settings.aiPhoto?`<button class="btn pri sm" data-act="photofood">${ICON.camera}Foto</button>`:`<a class="btn pri sm" href="https://claude.ai/artifact/VZ8JNe1oJvXiYRyhixfAWD" target="_blank" rel="noopener">${ICON.camera}Foto</a>`}</div></div>
-    <div>${d.meals.length?d.meals.map((m,i)=>`<div class="meal"><div class="nm" data-edit-meal="${i}" role="button" tabindex="0" aria-label="Mahlzeit bearbeiten"><div>${esc(m.name)}</div><div class="mm">${r(m.protein)} g Eiweiß</div></div></div>
+    <div>${d.meals.length?d.meals.map((m,i)=>`<div class="meal"><div class="nm" data-edit-meal="${i}" role="button" tabindex="0" aria-label="Mahlzeit bearbeiten"><div>${esc(m.name)}</div><div class="mm">${r(m.protein)} g Eiweiß</div></div>
       <span class="kc">${r(m.kcal)}</span><button class="x" data-fav="${i}" aria-label="Als Favorit speichern" title="Favorit" style="color:${(settings.favorites||[]).some(f=>f.name===m.name)?"var(--pr)":"var(--muted)"}">★</button><button class="x" data-del-meal="${i}" aria-label="Löschen">×</button></div>`).join("")
       :`<p class="empty">Noch nichts eingetragen. Schreib Claude, was du gegessen hast, oder scanne einen Barcode.</p>`}</div>
   </section>
@@ -647,7 +647,7 @@ function viewKoerper(){
   </section>
   ${burnCard()}
   <section class="card">
-    <div class="row between"><h2>Maße</h2><span class="hint">${cur===TODAY()?"heute":dLabel(cur)} · cm</span></div>
+    <div class="row between"><h2>Umfänge</h2><span class="hint">${cur===TODAY()?"heute":dLabel(cur)} · cm</span></div>
     <div class="grid4">${MEAS.map(([k,l])=>`<div><label class="lbl" for="m-${k}">${l}</label><input class="field num" id="m-${k}" data-meas="${k}" type="number" step="0.5" inputmode="decimal" placeholder="–" value="${(k==="waist"?d.waist:d.measures?.[k])??""}"></div>`).join("")}</div>
     <p class="hint">Bizeps angespannt an der dicksten Stelle, Schultern über die breiteste Stelle, Taille auf Nabelhöhe, Unterarm entspannt an der dicksten Stelle (immer derselbe Arm). Alle 1–2 Wochen messen, morgens.</p>
     ${mrows.length?`<div class="list">${mrows.join("")}</div>
